@@ -1,0 +1,4 @@
+node_modules/
+demo*.log
+demo*-result.json
+__pycache__/

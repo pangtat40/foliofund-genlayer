@@ -1,0 +1,1 @@
+{"dependencies":{"genlayer-js":"^2.2.1"},"description":"FolioFund - community archive digitization fund (GenLayer Intelligent Contract)","name":"foliofund","private":true,"scripts":{"demo":"node scripts/demo.mjs"},"type":"module","version":"1.0.0"}
