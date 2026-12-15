@@ -23,6 +23,16 @@ archivist), OVERTURN (no reward, bond refunded, reservation freed), or
 INCONCLUSIVE (archivist paid, bond refunded - ambiguity never punishes).
 Unchallenged approvals finalize after the window and pay the archivist.
 
+Evidence-fetch failure never locks funds: if a page persistently fails both
+render and GET, judging still returns a complete result under the same
+validator check instead of raising. In adjudication that result is
+INCONCLUSIVE (approval stands, archivist paid, challenger bond refunded -
+an unreachable counter-evidence URL proves nothing either way, so neither
+side is punished), which settles the batch and lets campaign refunds open.
+Symmetrically, a manifest that cannot be fetched at review returns CORRECT
+(one correction round with a reachable URL; REJECT on round 2), freeing the
+reservation instead of stranding it in SUBMITTED.
+
 When a campaign closes or expires, pending batches still resolve, and the
 unused pool refunds every contributor pro-rata. There is no admin, owner
 withdrawal, or pause path: money moves only through the state machine.
@@ -170,13 +180,36 @@ def _strip_tags(html: str) -> str:
     return " ".join("".join(out).split())
 
 
-def _fetch(url: str) -> str:
+def _fetch(url: str):
+    """Fetch a page as text, or None if it persistently fails.
+
+    Tries render first, then a plain GET. Returns None (never raises)
+    when both fail or yield no readable text, so callers can settle
+    with a complete verdict instead of leaving funds locked.
+    """
+    page = ""
     try:
         page = gl.nondet.web.render(url, mode="text")
     except Exception:
-        raw = gl.nondet.web.get(url).body
-        page = _strip_tags(raw.decode("utf-8", errors="ignore"))
+        page = ""
+    if not page.strip():
+        try:
+            raw = gl.nondet.web.get(url).body
+            page = _strip_tags(raw.decode("utf-8", errors="ignore"))
+        except Exception:
+            return None
+    if not page.strip():
+        return None
     return page[:MAX_PAGE_CHARS]
+
+
+def _fetch_failed_result(verdict: str, which: str, url: str) -> dict:
+    return {
+        "verdict": verdict,
+        "reason": which + " fetch failed (render and GET): " + url,
+        "evidence_hash": hashlib.sha256(
+            ("FETCH_FAILED:" + url).encode("utf-8")).hexdigest(),
+    }
 
 
 class FolioFund(gl.Contract):
@@ -368,6 +401,11 @@ class FolioFund(gl.Contract):
 
         def judge() -> dict:
             page = _fetch(url)
+            if page is None:
+                # Unreachable manifest: complete CORRECT result under
+                # the same validator check (round 2 settles as REJECT),
+                # never a raise that strands the reserved reward.
+                return _fetch_failed_result("CORRECT", "manifest", url)
             prompt = (
                 "You are the reviewer of an archive digitization fund. "
                 "Decide whether the submitted batch manifest meets the "
@@ -506,6 +544,16 @@ class FolioFund(gl.Contract):
         def judge() -> dict:
             page = _fetch(url)
             counter = _fetch(counter_url)
+            if counter is None:
+                # Dead counter-evidence: complete INCONCLUSIVE result
+                # under the same validator check, so the batch settles
+                # (archivist paid, bond refunded) instead of locking
+                # bond + reward in CHALLENGED with no expiry.
+                return _fetch_failed_result(
+                    "INCONCLUSIVE", "counter-evidence", counter_url)
+            if page is None:
+                return _fetch_failed_result(
+                    "INCONCLUSIVE", "manifest", url)
             prompt = (
                 "You are the appeal reviewer of an archive digitization "
                 "fund. A batch manifest was approved; a challenger claims "
