@@ -52,7 +52,7 @@ transition.
 ## Demo evidence (Studionet, 2026-12-14)
 
 Main contract:
-[`0xeEB23dA937fFd64f887492771644a9B84A327E7C`](https://explorer-studio.genlayer.com/address/0xeEB23dA937fFd64f887492771644a9B84A327E7C)
+[`0xA38fb625cC80dDBef01ae33100A7814CCccaEFf3`](https://explorer-studio.genlayer.com/address/0xA38fb625cC80dDBef01ae33100A7814CCccaEFf3)
 (deploy tx `0xcfc830f03c972b2ae20e00a8425783cface1e62aeb1e9e20654b3e56bd390929`)
 
 Campaign A (sponsor 6 GEN + donor 2 GEN, reward 2 GEN/batch, bond
@@ -119,3 +119,19 @@ funds, no keys on disk.
 ## License
 
 MIT — see `LICENSE`.
+
+## Evidence-fetch failure (reviewer fix, 2026-12-15)
+
+If a page persistently fails both render and GET, judging returns a
+complete result under the same validator check instead of raising. In
+adjudication that is `INCONCLUSIVE`: the approval stands, the archivist
+is paid the reserved reward, and the challenger bond is refunded — an
+unreachable counter-evidence URL proves nothing either way, so neither
+side is punished. The batch settles and campaign refunds can open.
+Symmetrically, a manifest that cannot be fetched at review returns
+`CORRECT` (one correction round; `REJECT` on round 2), freeing the
+reservation. Live proof: `scripts/demo-reviewer-fix.mjs` — dead
+counter-evidence (`*.invalid`) -> `INCONCLUSIVE` -> PAID, bond
+refunded, close + refund claimed, contract balance 0, then a normal
+approve -> finalize path. Contract (Studionet):
+`0xA38fb625cC80dDBef01ae33100A7814CCccaEFf3`.
